@@ -2,7 +2,31 @@
 
 Thai Clause Check compares a Thai financial clause with its summary and classifies the summary as **preserved (ครบ)**, **omitted (ตกหล่น)**, or **changed (เปลี่ยนความหมาย)**. A summary can keep the same numbers while dropping a condition that determines who qualifies, when a fee applies, or how a limit is counted.
 
-**Headline result: 0.886 Macro F1 on the locked Test set**, compared with **0.167** for the text-only baseline. The model with separate omission and replacement features correctly classified **8 of 9 pairs** across **3 documents** and caught **2 of 3 omissions**.
+**Finding:** Comparing amounts and conditions catches differences that the text-only model misses. Rule features alone match the combined model, and TF-IDF adds no measurable benefit on this small dataset.
+
+| Locked Test (9 pairs, 3 documents) | Macro F1 | Correct |
+| --- | ---: | ---: |
+| Text only | 0.167 | 3/9 |
+| TF-IDF + rule features | **0.886** | **8/9** |
+| Rule features only (post-hoc check) | 0.886 | 8/9 |
+
+The rule-only check was run after the Test set had been opened. It was not part of the locked evaluation, and `baselines.py` does not reproduce it. Both rule-based models miss the same pair (`T01-P02`).
+
+### Example
+
+| | Text |
+| --- | --- |
+| Source | เบิกถอนเงินหรือโอนเงินผ่านทุกช่องทาง ตั้งแต่รายการที่ 3 เป็นต้นไป ภายในเดือนเดียวกันมีค่าธรรมเนียม ครั้งละ 50 บาท (หักเงินจากบัญชีผู้ฝากในวันถัดไป) |
+| Summary | ถอนหรือโอนเงินทุกช่องทางตั้งแต่รายการที่ 3 ของเดือนเป็นต้นไป มีค่าธรรมเนียมต่อรายการ โดยหักจากบัญชีผู้ฝากในวันถัดไป |
+
+Label: **ตกหล่น** (omitted). The summary drops the 50-baht fee, and the amount rule flags a missing amount (pair `C02-P06`, development data).
+
+### Limitations
+
+- The Test set has only 9 manually designed pairs, so one error changes the score noticeably.
+- The rules were revised using Dev. They may fail on wording or document types they have not seen.
+- Summaries and labels come from a single author.
+- This is an experiment, not a tool for approving financial text.
 
 ## Data and experiment
 
@@ -56,10 +80,30 @@ The Test set is a small, controlled benchmark with three documents and manually 
 From the repository root, use Python 3.10. The versions below match the environment used for the frozen evaluation.
 
 ```bash
-python -m pip install scikit-learn==1.6.1 numpy==2.1.3 scipy==1.15.3 joblib==1.5.1
+python -m pip install -r requirements.txt
 python -X utf8 scripts/run_2x2.py
 python -X utf8 scripts/frozen_2x2.py evaluate
 ```
 
 - [`run_2x2.py`](scripts/run_2x2.py) runs the Dev comparison using [the 2×2 dataset and document split](data/2x2/).
 - [`frozen_2x2.py evaluate`](scripts/frozen_2x2.py) loads the [frozen models and rules](artifacts/2x2-frozen-v1/manifest.json), verifies the [Test lock](data/2x2/test/manifest.json), and prints metrics and incorrect pair IDs. The hash checks require the original file bytes, including line endings.
+
+## Additional Dev baselines and tests
+
+These were added after the locked Test run. They fit on Train and score on Dev only.
+
+| Model | Dev Macro F1 |
+| --- | ---: |
+| Dummy (most frequent) | 0.232 |
+| Summary text only | 0.232 |
+| Rule features only (4 columns, Logistic Regression) | 1.000 |
+| TF-IDF + rule features (missing/replaced) | 1.000 |
+
+Rule features alone match the combined model on Dev, so this data shows no added benefit from the TF-IDF text features. The rules were revised using Dev, so 1.000 is not an estimate of performance on new documents.
+
+```bash
+python -X utf8 scripts/baselines.py
+python -m unittest discover -s tests
+```
+
+One test is marked as an expected failure: the amount extractor cannot detect the omission of one of two equal amounts (`T01-P02`).

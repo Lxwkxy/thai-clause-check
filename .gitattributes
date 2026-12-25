@@ -1,0 +1,4 @@
+# Preserve exact bytes for the frozen evaluator and its SHA-256-checked inputs.
+scripts/frozen_2x2.py -text
+data/2x2/**/*.csv -text
+artifacts/2x2-frozen-v1/feature_rules.py -text
